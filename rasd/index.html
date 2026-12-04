@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Rubik:wght@700;800&display=swap">
 <style>
 /* إنجاز رَصْد: تطبيق مراقبة للقراءة فقط. الهوية: سَبَج زمرّدي + ذهب الشمبانيا + عاجي */
 :root{
@@ -482,7 +482,7 @@ function more(){
     <div class="row"><div class="main"><div class="title">الحساب</div><div class="meta" style="text-align:start">${session&&session.name?esc(session.name)+' · مستخدم منظومة إنجاز':N(esc(session&&session.email||''))}</div></div></div>
     <button class="row" data-act="logout" style="color:var(--bad)">${ic('out',20)}<div class="main"><div class="title">تسجيل الخروج</div></div></button>
   </div>
-  <p class="sub" style="text-align:center;margin-top:16px">إنجاز رَصْد · الإصدار ${N('1.3')}</p>`;
+  <p class="sub" style="text-align:center;margin-top:16px">إنجاز رَصْد · الإصدار ${N('1.4')}</p>`;
 }
 
 function notifRow(){
@@ -651,7 +651,7 @@ async function invSheet(key){
 const ACC=window.RasdAccounts?window.RasdAccounts({api,esc,fmt,N,openSheet,toast,store,S,render,dayKey,TZ}):null;
 
 /* ---------- مشاركة فاتورة المبيعات بتصميم A5 (invoice-share.js) ---------- */
-const INV=window.RasdInvoiceShare?window.RasdInvoiceShare({api,esc,N,openSheet,toast,dayKey}):null;
+const INV=window.RasdInvoiceShare?window.RasdInvoiceShare({api,esc,N,openSheet,toast,dayKey,TZ}):null;
 function shareInvoice(key,back){
   const [kind,idS]=key.split(':'),v=D()&&D().invoices.find(x=>x.kind===kind&&x.invoice_id===+idS);
   if(INV&&v)INV.open(v,back?()=>invSheet(key):null);
