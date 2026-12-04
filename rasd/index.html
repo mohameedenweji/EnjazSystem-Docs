@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
 /* إنجاز رَصْد: تطبيق مراقبة للقراءة فقط. الهوية: سَبَج زمرّدي + ذهب الشمبانيا + عاجي */
 :root{
@@ -198,6 +198,7 @@ button.row:active{background:var(--surface-2)}
     <form class="scan-manual" id="scanManual"><input id="scanInput" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="أو اكتب الكود هنا"><button type="submit">بحث</button></form>
   </div>
 </div>
+<script src="accounts.js"></script>
 <script>
 (function(){
 'use strict';
@@ -257,7 +258,7 @@ async function ensureToken(){
   catch(e){logout();throw new Error('auth')}
   return session.access_token;
 }
-function logout(msg){session=null;store.del('rasd.session');S.data=null;S.login.pw='';S.login.msg=msg||'';closeSheet();render()}
+function logout(msg){session=null;store.del('rasd.session');S.data=null;if(ACC)ACC.reset();if(S.tab==='accounts')S.tab='home';S.login.pw='';S.login.msg=msg||'';closeSheet();render()}
 async function anonPost(url,body){
   const r=await fetch(url,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>null);
@@ -503,6 +504,7 @@ function more(){
   return `${topbar('المزيد','كود الزبون '+N(esc(c.code||'—')),refreshBtn())}
   <div class="readonly">${ic('lock',18)} وضع المراقبة فقط · التطبيق لا يعدّل أي بيانات في منظومة إنجاز</div>
   <div class="list">
+    ${ACC?`<button class="row" data-tab="accounts">${ACC.icon}<div class="main"><div class="title">حسابات الزبائن والموردين</div><div class="meta">الأرصدة والإجماليات وكشف الحساب ومشاركته عبر واتساب</div></div></button>`:''}
     <div class="row"><div class="main"><div class="title">${esc(c.name||'')}</div><div class="meta">${N(d.branches.length)} فرع · ${N(d.products.length)} صنف</div></div></div>
     <div class="row"><div class="main"><div class="title">آخر مزامنة من المنظومة</div><div class="meta">${ago(c.last_sync_at)}</div></div>${syncBadge().includes('stale')?'<span class="pill warn">متأخرة</span>':'<span class="pill good">متصلة</span>'}</div>
     <div class="row"><div class="main"><div class="title">آخر تحديث للتطبيق</div><div class="meta">${ago(new Date(d.loadedAt).toISOString())} · يتحدّث كل دقيقة</div></div></div>
@@ -562,9 +564,12 @@ function render(keepScroll){
     if(session.name){logout('انتهت الجلسة: تغيّرت كلمة المرور أو الصلاحية في منظومة إنجاز. سجّل الدخول من جديد.');return}
     app.innerHTML=pendingView();return}
   const prev=app.querySelector('.view'),st=keepScroll&&prev?prev.scrollTop:0;
-  const body={home,prices,shifts,invoices:invoicesView,more}[S.tab]();
-  app.innerHTML=`<div class="view" id="view">${body}</div><nav class="tabbar">${tabs.map(([k,l,i])=>`<button class="tab ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k}">${ic(i,23,S.tab===k?2:1.6)}${l}</button>`).join('')}</nav>`;
+  if(S.tab==='accounts'&&!ACC)S.tab='more';
+  const body={home,prices,shifts,invoices:invoicesView,more,accounts:()=>ACC.view()}[S.tab]();
+  const navOn=S.tab==='accounts'?'more':S.tab;
+  app.innerHTML=`<div class="view" id="view">${body}</div><nav class="tabbar">${tabs.map(([k,l,i])=>`<button class="tab ${navOn===k?'on':''}" data-tab="${k}" aria-current="${navOn===k}">${ic(i,23,navOn===k?2:1.6)}${l}</button>`).join('')}</nav>`;
   $('#view').scrollTop=st;
+  if(S.tab==='accounts')ACC.after();
   const q=$('#q');
   if(q)q.addEventListener('input',e=>{S.q=e.target.value;const pos=e.target.selectionStart;render(true);const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}});
 }
@@ -856,6 +861,8 @@ $('#scanManual').addEventListener('submit',e=>{
   $('#scanInput').blur();
   if(!tryMatch(v,SC.mode==='code'?'code':'barcode'))miss(v);
 });
+/* ---------- حسابات الزبائن والموردين (accounts.js) ---------- */
+const ACC=window.RasdAccounts?window.RasdAccounts({api,esc,fmt,N,openSheet,toast,store,S,render,dayKey,TZ}):null;
 
 /* ---------- الأحداث ---------- */
 document.addEventListener('click',e=>{
@@ -863,6 +870,7 @@ document.addEventListener('click',e=>{
   const d=t.dataset;
   if(d.act==='scan'){openScanner();return}
   if(d.scan||d.scanMode)return scanClick(d);
+  if(ACC&&ACC.click(d))return;
   if(d.act==='refresh'){load(true);return}
   if(d.act==='logout'){logout();return}
   if(d.act==='push-on'){pushEnable();return}
