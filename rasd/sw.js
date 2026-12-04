@@ -1,5 +1,5 @@
 // إنجاز رَصْد: يحفظ واجهة التطبيق ليفتح بسرعة، ويستقبل الإشعارات اللحظية. البيانات تُطلب دائماً من السحابة.
-const CACHE = 'rasd-v3';
+const CACHE = 'rasd-v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -8,13 +8,21 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'rasd-vendor-1').map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // مكتبات المسح بالكاميرا كبيرة وثابتة: من الذاكرة أولاً حتى لا تُنزَّل في كل مرة
+  if (url.pathname.includes('/vendor/')) {
+    e.respondWith(caches.open('rasd-vendor-1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+      if (res.ok) c.put(e.request, res.clone());
+      return res;
+    }))));
+    return;
+  }
   // الشبكة أولاً حتى تصل التحديثات فوراً، والنسخة المحفوظة عند انقطاع الإنترنت
   e.respondWith(
     fetch(e.request)
