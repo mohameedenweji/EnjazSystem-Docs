@@ -1,5 +1,5 @@
 // إنجاز رَصْد: يحفظ واجهة التطبيق ليفتح بسرعة، ويستقبل الإشعارات اللحظية. البيانات تُطلب دائماً من السحابة.
-const CACHE = 'rasd-v2';
+const CACHE = 'rasd-v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
