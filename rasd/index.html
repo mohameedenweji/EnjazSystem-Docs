@@ -51,6 +51,11 @@ input{font:inherit;color:inherit}
 .btn-gold{height:54px;border-radius:16px;font-weight:600;font-size:16px;color:#17120a;background:linear-gradient(180deg,var(--gold-hi),var(--gold) 55%,var(--gold-lo));box-shadow:0 10px 30px -10px rgba(205,174,114,.55)}
 .btn-gold:disabled{opacity:.6}
 .btn-ghost{height:46px;border-radius:16px;border:1px solid var(--line);color:var(--gold-hi);font-size:14px}
+.field select{height:52px;border-radius:16px;border:1px solid var(--line);background:var(--surface);padding:0 16px;font-size:16px;color:inherit;font-family:inherit;-webkit-appearance:none;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--gold) 50%),linear-gradient(135deg,var(--gold) 50%,transparent 50%);background-position:18px 23px,24px 23px;background-size:6px 6px;background-repeat:no-repeat}
+.field input.code{text-transform:uppercase;letter-spacing:.08em;text-align:center;font-size:20px;font-weight:600}
+.shopcard{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:12px 16px;text-align:start;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.shopcard .t{font-weight:600;color:var(--gold-hi)} .shopcard .s{font-size:12px;color:var(--muted)}
 .msg{font-size:13px;min-height:20px}
 .msg.err{color:var(--bad)} .msg.ok{color:var(--good)}
 .foot{font-size:11px;color:var(--faint)}
@@ -207,7 +212,9 @@ async function authCall(path,body){
   return j;
 }
 function saveSession(j){
-  session={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+(j.expires_in||3600)*1000,email:j.user&&j.user.email};
+  const prev=session||{};
+  session={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+(j.expires_in||3600)*1000,
+    email:j.user&&j.user.email,name:j.display_name||prev.name||'',code:j.customer_code||prev.code||''};
   store.set('rasd.session',session);
 }
 async function ensureToken(){
@@ -217,7 +224,12 @@ async function ensureToken(){
   catch(e){logout();throw new Error('auth')}
   return session.access_token;
 }
-function logout(){session=null;store.del('rasd.session');S.data=null;closeSheet();render()}
+function logout(msg){session=null;store.del('rasd.session');S.data=null;S.login.pw='';S.login.msg=msg||'';closeSheet();render()}
+async function anonPost(url,body){
+  const r=await fetch(url,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>null);
+  return {ok:r.ok,status:r.status,j};
+}
 async function api(path){
   const token=await ensureToken();
   const r=await fetch(SB_URL+'/rest/v1/'+path,{headers:{apikey:SB_KEY,Authorization:'Bearer '+token}});
@@ -266,7 +278,8 @@ const EVK={price:['warn','تغيير سعر'],cost:['warn','تغيير تكلف�
 function eventHtml(e){const k=EVK[e.kind]||['warn',''];const tone=e.title.includes('عجز')||e.title.includes('التكلفة')?'bad':k[0];return `<div class="alert"><span class="bar" style="background:var(--${tone})"></span><div style="min-width:0"><div style="font-weight:500">${esc(e.title)}</div><div style="color:var(--muted);font-size:12px">${N(esc(e.body))} · ${when(e.created_at)}</div></div></div>`}
 
 /* ---------- الحالة ---------- */
-const S={tab:store.get('rasd.tab')||'home',branch:'all',q:'',pfilter:'all',invType:'all',invRange:'7',data:null,loading:false,err:'',authMode:'login'};
+const S={tab:store.get('rasd.tab')||'home',branch:'all',q:'',pfilter:'all',invType:'all',invRange:'7',data:null,loading:false,err:'',
+  login:{step:store.get('rasd.code')?'user':'code',code:store.get('rasd.code')||'',shop:null,users:null,user:store.get('rasd.user'),msg:'',busy:false}};
 
 async function load(silent){
   if(!session||S.loading)return;
@@ -461,10 +474,10 @@ function more(){
     <div class="row"><div class="main"><div class="title">آخر تحديث للتطبيق</div><div class="meta">${ago(new Date(d.loadedAt).toISOString())} · يتحدّث كل دقيقة</div></div></div>
     ${notifRow()}
     <button class="row" data-sheet="events">${ic('bell',20)}<div class="main"><div class="title">سجل العمليات الحساسة</div><div class="meta">${N((d.events||[]).length)} عملية · الأسعار والتكلفة والورديات والبيع بأقل من السعر</div></div></button>
-    <div class="row"><div class="main"><div class="title">الحساب</div><div class="meta num" style="text-align:start">${esc(session&&session.email||'')}</div></div></div>
+    <div class="row"><div class="main"><div class="title">الحساب</div><div class="meta" style="text-align:start">${session&&session.name?esc(session.name)+' · مستخدم منظومة إنجاز':N(esc(session&&session.email||''))}</div></div></div>
     <button class="row" data-act="logout" style="color:var(--bad)">${ic('out',20)}<div class="main"><div class="title">تسجيل الخروج</div></div></button>
   </div>
-  <p class="sub" style="text-align:center;margin-top:16px">إنجاز رَصْد · الإصدار ${N('1.1')}</p>`;
+  <p class="sub" style="text-align:center;margin-top:16px">إنجاز رَصْد · الإصدار ${N('1.2')}</p>`;
 }
 
 function notifRow(){
@@ -478,17 +491,27 @@ function notifRow(){
 }
 
 function loginView(){
-  const signup=S.authMode==='signup';
-  return `<div class="login">
-    <div style="display:flex;flex-direction:column;align-items:center">${logo(92)}<h1>رَصْد</h1><p class="tag">مراقبة منظومة إنجاز · قراءة فقط</p></div>
-    <form id="lf" autocomplete="on" novalidate>
-      <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" type="email" inputmode="email" autocomplete="username" required></div>
-      <div class="field"><label for="pw">كلمة المرور</label><input id="pw" name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" minlength="6" required></div>
-      <div class="msg" id="lmsg"></div>
-      <button class="btn-gold" type="submit">${signup?'إنشاء الحساب':'دخول'}</button>
-      <button class="btn-ghost" type="button" data-act="mode">${signup?'لدي حساب، تسجيل الدخول':'أول مرة؟ أنشئ حسابك'}</button>
+  const L=S.login;
+  const head=`<div style="display:flex;flex-direction:column;align-items:center">${logo(L.step==='code'?92:72)}<h1${L.step==='code'?'':' style="font-size:32px"'}>رَصْد</h1><p class="tag">مراقبة منظومة إنجاز · قراءة فقط</p></div>`;
+  if(L.step==='code')return `<div class="login">${head}
+    <form id="lf" autocomplete="off" novalidate>
+      <div class="field"><label for="code">كود الزبون</label><input id="code" class="code" name="code" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ENJ-0000" value="${esc(L.code)}" required></div>
+      <div class="msg${L.msg?' err':''}" id="lmsg">${esc(L.msg)}</div>
+      <button class="btn-gold" type="submit"${L.busy?' disabled':''}>${L.busy?'لحظة…':'متابعة'}</button>
     </form>
-    <div class="foot">الاتصال مشفّر · بيانات زبون واحد لكل حساب</div>
+    <div class="foot">كود الزبون موجود في منظومة إنجاز · الاتصال مشفّر</div>
+  </div>`;
+  const users=L.users||[];
+  const opts=users.map(u=>`<option value="${u.id}"${String(u.id)===String(L.user)?' selected':''}>${esc(u.name)}</option>`).join('');
+  return `<div class="login">${head}
+    <form id="lf" autocomplete="on" novalidate>
+      <div class="shopcard"><div style="min-width:0"><div class="t">${L.shop?esc(L.shop):'…'}</div><div class="s">كود الزبون ${N(esc(L.code))}</div></div><button class="chip" type="button" data-act="change-code">تغيير</button></div>
+      <div class="field"><label for="user">المستخدم</label><select id="user" name="username" autocomplete="username"${users.length?'':' disabled'}>${users.length?(L.user!=null&&users.some(u=>String(u.id)===String(L.user))?'':'<option value="" selected disabled>اختر اسمك</option>')+opts:'<option>'+(L.users?'لا يوجد مستخدمون':'جارٍ التحميل…')+'</option>'}</select></div>
+      <div class="field"><label for="pw">كلمة المرور</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>
+      <div class="msg${L.msg?' err':''}" id="lmsg">${esc(L.msg)}</div>
+      <button class="btn-gold" type="submit"${L.busy||!users.length?' disabled':''}>${L.busy?'لحظة…':'دخول'}</button>
+    </form>
+    <div class="foot">نفس مستخدمي منظومة إنجاز الذين لهم صلاحية الدخول للإدارة</div>
   </div>`;
 }
 function pendingView(){
@@ -501,7 +524,9 @@ function render(keepScroll){
   const app=$('#app');
   if(!session){app.innerHTML=loginView();bindLogin();return}
   if(!S.data){app.innerHTML=`<div class="loading">${S.err?esc(S.err)+'<br><button class="btn-ghost" style="padding:0 20px;margin-top:12px" data-act="refresh">إعادة المحاولة</button>':'جارٍ تحميل البيانات…'}</div>`;return}
-  if(!S.data.customer){app.innerHTML=pendingView();return}
+  if(!S.data.customer){
+    if(session.name){logout('انتهت الجلسة: تغيّرت كلمة المرور أو الصلاحية في منظومة إنجاز. سجّل الدخول من جديد.');return}
+    app.innerHTML=pendingView();return}
   const prev=app.querySelector('.view'),st=keepScroll&&prev?prev.scrollTop:0;
   const body={home,prices,shifts,invoices:invoicesView,more}[S.tab]();
   app.innerHTML=`<div class="view" id="view">${body}</div><nav class="tabbar">${tabs.map(([k,l,i])=>`<button class="tab ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k}">${ic(i,23,S.tab===k?2:1.6)}${l}</button>`).join('')}</nav>`;
@@ -509,25 +534,46 @@ function render(keepScroll){
   const q=$('#q');
   if(q)q.addEventListener('input',e=>{S.q=e.target.value;const pos=e.target.selectionStart;render(true);const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}});
 }
+async function lookupCode(code){
+  const L=S.login;
+  L.busy=true;L.msg='';render();
+  try{
+    const r=await anonPost(SB_URL+'/rest/v1/rpc/rasd_login_lookup',{p_code:code});
+    if(!r.ok)throw new Error('تعذر الاتصال بالخادم ('+r.status+')');
+    if(!r.j){L.step='code';L.msg='كود الزبون غير صحيح.';return}
+    L.code=r.j.code;L.shop=r.j.name;L.users=r.j.users||[];L.step='user';
+    store.set('rasd.code',L.code);
+    if(!L.users.length)L.msg='لا يوجد مستخدمون بصلاحية الإدارة بعد. تأكد أن برنامج المزامنة محدّث ويعمل.';
+  }catch(e){L.step='code';L.msg=e.message==='Failed to fetch'?'لا يوجد اتصال بالإنترنت.':e.message}
+  finally{L.busy=false;render()}
+}
 function bindLogin(){
+  const L=S.login;
+  if(L.step==='user'&&!L.users&&!L.busy){lookupCode(L.code);return}
+  const sel=$('#user');if(sel)sel.addEventListener('change',e=>{L.user=e.target.value});
   $('#lf').addEventListener('submit',async e=>{
     e.preventDefault();
-    const email=$('#email').value.trim(),pw=$('#pw').value,msg=$('#lmsg'),btn=e.target.querySelector('.btn-gold');
-    if(!email||pw.length<6){msg.className='msg err';msg.textContent='أدخل البريد وكلمة مرور من 6 أحرف على الأقل.';return}
-    btn.disabled=true;msg.className='msg';msg.textContent='لحظة…';
-    try{
-      if(S.authMode==='signup'){
-        const j=await authCall('signup',{email,password:pw});
-        if(j.access_token){saveSession(j);load()}
-        else{S.authMode='login';render();const m=$('#lmsg');m.className='msg ok';m.textContent='تم إنشاء الحساب. بعد تفعيله سجّل الدخول.';$('#email').value=email}
-      }else{
-        saveSession(await authCall('token?grant_type=password',{email,password:pw}));
-        load();
-      }
-    }catch(err){
-      btn.disabled=false;msg.className='msg err';
-      msg.textContent=/invalid/i.test(err.message)?'البريد أو كلمة المرور غير صحيحة.':/confirm/i.test(err.message)?'الحساب لم يُفعّل بعد.':/registered|exists/i.test(err.message)?'هذا البريد مسجّل مسبقًا، سجّل الدخول.':err.message;
+    if(L.busy)return;
+    if(L.step==='code'){
+      const code=$('#code').value.trim().toUpperCase();
+      if(!code){L.msg='أدخل كود الزبون.';render();return}
+      lookupCode(code);return;
     }
+    const uid=$('#user').value,pw=$('#pw').value;
+    if(!uid){L.msg='اختر اسم المستخدم.';render();return}
+    if(!pw){L.msg='أدخل كلمة المرور.';render();$('#pw').focus();return}
+    L.user=uid;L.busy=true;L.msg='';render();
+    try{
+      const r=await anonPost(SB_URL+'/functions/v1/rasd-login',{code:L.code,user_id:Number(uid),password:pw});
+      if(!r.ok){
+        L.msg=r.status===401?'كلمة المرور غير صحيحة.':r.status===429?'محاولات خاطئة كثيرة. حاول بعد 15 دقيقة.':'تعذر تسجيل الدخول، حاول لاحقاً.';
+        return;
+      }
+      store.set('rasd.user',uid);
+      saveSession(r.j);L.msg='';
+      load();
+    }catch(err){L.msg='لا يوجد اتصال بالإنترنت.'}
+    finally{L.busy=false;if(!session)render()}
   });
 }
 
@@ -601,7 +647,7 @@ document.addEventListener('click',e=>{
   if(d.act==='push-on'){pushEnable();return}
   if(d.act==='push-off'){pushDisable();return}
   if(d.sheet==='events'){const ev=D().events||[];openSheet(`<h4 style="margin-bottom:12px">سجل العمليات الحساسة</h4><div class="list">${ev.length?ev.map(eventHtml).join(''):'<div class="empty">لا توجد عمليات بعد</div>'}</div>`);return}
-  if(d.act==='mode'){S.authMode=S.authMode==='login'?'signup':'login';render();return}
+  if(d.act==='change-code'){Object.assign(S.login,{step:'code',users:null,shop:null,msg:''});store.del('rasd.code');render();return}
   if(d.act==='branch'){const ids=['all',...D().branches.map(b=>b.branch_id)];S.branch=ids[(ids.indexOf(S.branch)+1)%ids.length];render(true);return}
   if(d.tab){closeSheet();S.tab=d.tab;store.set('rasd.tab',S.tab);if(d.inv)S.invType=d.inv;if(d.range)S.invRange=d.range;render();return}
   if(d.inv){S.invType=d.inv;render(true);return}
