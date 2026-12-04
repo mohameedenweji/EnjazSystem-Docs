@@ -1,5 +1,5 @@
 // إنجاز رَصْد: يحفظ واجهة التطبيق ليفتح بسرعة، ويستقبل الإشعارات اللحظية. البيانات تُطلب دائماً من السحابة.
-const CACHE = 'rasd-v5';
+const CACHE = 'rasd-v6';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -17,7 +17,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   // الشبكة أولاً حتى تصل التحديثات فوراً، والنسخة المحفوظة عند انقطاع الإنترنت
   e.respondWith(
-    fetch(e.request)
+    // no-cache: يتحقق من الخادم دائماً بدل نسخة المتصفح المؤقتة (GitHub Pages يحفظها 10 دقائق)
+    fetch(e.request, { cache: 'no-cache' })
       .then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy));
